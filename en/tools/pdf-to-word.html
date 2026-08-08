@@ -1,14 +1,13 @@
-```html
-<!doctype html>
+﻿<!doctype html>
 <html lang="ar" dir="rtl">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
 
   <title>تحويل PDF إلى Word مجانًا | NexToolia</title>
-  <meta name="description" content="حوّل ملفات PDF إلى Word مجانًا وبسرعة باستخدام NexToolia. تتم معالجة الملف عبر أداة التحويل مباشرة.">
+  <meta name="description" content="حوّل ملفات PDF إلى مستندات Word قابلة للتحرير بسهولة باستخدام NexToolia. تتم معالجة الملف مباشرة داخل المتصفح.">
 
-  <link rel="stylesheet" href="../assets/css/app.css">
+  <link rel="stylesheet" href="../../assets/css/app.css">
 
   <style>
     .converter {
@@ -26,6 +25,7 @@
     }
 
     .drop-zone {
+      display: block;
       border: 2px dashed rgba(255,255,255,.25);
       border-radius: 18px;
       padding: 45px 20px;
@@ -77,6 +77,13 @@
 
     #pdfInput {
       display: none;
+    }
+
+    .note {
+      margin-top: 16px;
+      font-size: .9rem;
+      opacity: .7;
+      line-height: 1.7;
     }
   </style>
 </head>
@@ -148,12 +155,25 @@
         تحميل ملف Word
       </a>
 
+      <div class="note">
+        تتم معالجة الملف داخل المتصفح ولا يتم رفع ملف PDF إلى خادم خارجي.
+      </div>
+
     </div>
 
   </main>
 
-  <script>
-    const API_URL = "http://localhost:3000/api/pdf-to-word";
+  <script type="module">
+    import * as pdfjsLib from "https://cdn.jsdelivr.net/npm/pdfjs-dist@5.4.54/legacy/build/pdf.mjs";
+    import {
+      Document,
+      Packer,
+      Paragraph,
+      TextRun
+    } from "https://cdn.jsdelivr.net/npm/docx@9.7.1/+esm";
+
+    pdfjsLib.GlobalWorkerOptions.workerSrc =
+      "https://cdn.jsdelivr.net/npm/pdfjs-dist@5.4.54/legacy/build/pdf.worker.mjs";
 
     const input = document.getElementById("pdfInput");
     const dropZone = document.getElementById("dropZone");
@@ -165,23 +185,42 @@
     const downloadBtn = document.getElementById("downloadBtn");
 
     let selectedFile = null;
+    let currentDownloadUrl = null;
+
+    function setStatus(message) {
+      status.textContent = message;
+    }
+
+    function containsArabic(text) {
+      return /[\u0600-\u06FF]/.test(text);
+    }
 
     function selectFile(file) {
       if (!file) return;
 
-      if (file.type !== "application/pdf" &&
-          !file.name.toLowerCase().endsWith(".pdf")) {
-        status.textContent = "الرجاء اختيار ملف PDF فقط.";
+      const isPdf =
+        file.type === "application/pdf" ||
+        file.name.toLowerCase().endsWith(".pdf");
+
+      if (!isPdf) {
+        selectedFile = null;
+        convertBtn.disabled = true;
+        setStatus("الرجاء اختيار ملف PDF فقط.");
         return;
       }
 
       selectedFile = file;
 
       fileName.textContent = file.name;
-      status.textContent = "الملف جاهز للتحويل.";
+      setStatus("الملف جاهز للتحويل.");
       convertBtn.disabled = false;
 
       downloadBtn.style.display = "none";
+
+      if (currentDownloadUrl) {
+        URL.revokeObjectURL(currentDownloadUrl);
+        currentDownloadUrl = null;
+      }
     }
 
     input.addEventListener("change", () => {
@@ -206,55 +245,148 @@
       selectFile(event.dataTransfer.files[0]);
     });
 
+    async function extractPdfText(file) {
+      const buffer = await file.arrayBuffer();
+
+      const pdf = await pdfjsLib.getDocument({
+        data: buffer
+      }).promise;
+
+      const paragraphs = [];
+
+      for (let pageNumber = 1; pageNumber <= pdf.numPages; pageNumber++) {
+        const page = await pdf.getPage(pageNumber);
+        const content = await page.getTextContent();
+
+        let pageLines = [];
+        let currentLine = [];
+        let lastY = null;
+
+        for (const item of content.items) {
+          if (!item.str) continue;
+
+          const y = item.transform ? item.transform[5] : null;
+
+          if (
+            lastY !== null &&
+            y !== null &&
+            Math.abs(y - lastY) > 4
+          ) {
+            if (currentLine.length) {
+              pageLines.push(currentLine.join(" ").trim());
+              currentLine = [];
+            }
+          }
+
+          currentLine.push(item.str);
+          lastY = y;
+        }
+
+        if (currentLine.length) {
+          pageLines.push(currentLine.join(" ").trim());
+        }
+
+        pageLines
+          .map(line => line.replace(/\s+/g, " ").trim())
+          .filter(Boolean)
+          .forEach(line => paragraphs.push(line));
+
+        if (pageNumber < pdf.numPages) {
+          paragraphs.push("");
+        }
+
+        const percent = 15 + Math.round(
+          (pageNumber / pdf.numPages) * 55
+        );
+
+        progressFill.style.width = percent + "%";
+        setStatus(
+          `جاري قراءة الصفحة ${pageNumber} من ${pdf.numPages}...`
+        );
+      }
+
+      return paragraphs;
+    }
+
+    async function createWordFile(lines) {
+      const children = lines.map(line => {
+        const rtl = containsArabic(line);
+
+        return new Paragraph({
+          bidirectional: rtl,
+          children: [
+            new TextRun({
+              text: line,
+              rightToLeft: rtl
+            })
+          ]
+        });
+      });
+
+      const document = new Document({
+        sections: [
+          {
+            properties: {},
+            children
+          }
+        ]
+      });
+
+      return Packer.toBlob(document);
+    }
+
     convertBtn.addEventListener("click", async () => {
       if (!selectedFile) return;
 
-      const formData = new FormData();
-      formData.append("pdf", selectedFile);
-
       convertBtn.disabled = true;
       progress.style.display = "block";
-      progressFill.style.width = "30%";
-      status.textContent = "جاري تحويل الملف...";
+      progressFill.style.width = "5%";
+
+      downloadBtn.style.display = "none";
 
       try {
-        const response = await fetch(API_URL, {
-          method: "POST",
-          body: formData
-        });
+        setStatus("جاري تجهيز ملف PDF...");
 
-        progressFill.style.width = "80%";
+        const lines = await extractPdfText(selectedFile);
 
-        if (!response.ok) {
-          let message = "حدث خطأ أثناء التحويل.";
+        progressFill.style.width = "75%";
 
-          try {
-            const data = await response.json();
-            if (data.error) message = data.error;
-          } catch {}
-
-          throw new Error(message);
+        if (!lines.some(line => line.trim())) {
+          throw new Error(
+            "لم يتم العثور على نص داخل ملف PDF. قد يكون الملف عبارة عن صور ممسوحة ضوئيًا."
+          );
         }
 
-        const blob = await response.blob();
+        setStatus("جاري إنشاء ملف Word...");
 
-        const url = URL.createObjectURL(blob);
+        const blob = await createWordFile(lines);
 
-        downloadBtn.href = url;
+        progressFill.style.width = "95%";
+
+        if (currentDownloadUrl) {
+          URL.revokeObjectURL(currentDownloadUrl);
+        }
+
+        currentDownloadUrl = URL.createObjectURL(blob);
+
+        downloadBtn.href = currentDownloadUrl;
         downloadBtn.download =
           selectedFile.name.replace(/\.pdf$/i, "") + ".docx";
 
         downloadBtn.style.display = "inline-block";
 
         progressFill.style.width = "100%";
-        status.textContent = "تم التحويل بنجاح ✅";
+        setStatus("تم تحويل الملف بنجاح ✅");
 
       } catch (error) {
-        console.error(error);
-        status.textContent =
-          error.message || "تعذر الاتصال بخادم التحويل.";
+        console.error("PDF to Word error:", error);
 
         progressFill.style.width = "0";
+
+        setStatus(
+          error?.message ||
+          "حدث خطأ أثناء تحويل ملف PDF."
+        );
 
       } finally {
         convertBtn.disabled = false;
@@ -264,4 +396,3 @@
 
 </body>
 </html>
-```

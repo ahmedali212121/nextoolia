@@ -1,0 +1,6 @@
+User-agent: *
+Allow: /
+Disallow: /assets/
+Disallow: /ADSENSE-SETUP.txt
+Disallow: /SITE-CONFIG.txt
+Sitemap: https://YOUR-DOMAIN.com/sitemap.xml

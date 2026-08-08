@@ -1,0 +1,1 @@
+const CACHE="toolbox-pro-v2";const ASSETS=["./","./index.html","./assets/css/app.css","./assets/js/app.js","./assets/favicon.svg","./manifest.webmanifest"];self.addEventListener("install",e=>e.waitUntil(caches.open(CACHE).then(c=>c.addAll(ASSETS))));self.addEventListener("fetch",e=>e.respondWith(caches.match(e.request).then(r=>r||fetch(e.request))));

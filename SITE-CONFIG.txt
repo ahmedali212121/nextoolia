@@ -1,0 +1,13 @@
+FINAL DOMAIN REQUIRED:
+https://nextoolia.com
+
+Replace this placeholder across:
+- index.html
+- sitemap.xml
+- robots.txt
+- categories.html
+- tools/*.html
+- en/index.html
+- en/tools/*.html
+
+Everything else is domain-independent.

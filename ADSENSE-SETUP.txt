@@ -1,0 +1,16 @@
+GOOGLE ADSENSE FINAL SETUP
+
+1. Replace nextoolia.com with the real HTTPS domain.
+2. Replace the placeholder contact email on Contact and Privacy pages.
+3. After AdSense approves the site, replace the ads.txt placeholder with the exact record shown in your AdSense account.
+4. Add the exact AdSense script provided by Google to the site.
+5. Create ad units in AdSense and place their approved snippets into the marked ad slots.
+6. Configure Google Privacy & Messaging / consent requirements for the regions you serve.
+7. Submit sitemap.xml in Google Search Console.
+8. Verify indexing and Core Web Vitals.
+
+Important:
+- Do not invent a publisher ID.
+- Do not activate fake ad code.
+- Do not click your own ads.
+- The site is structurally AdSense-ready, but approval is always decided by Google after review.

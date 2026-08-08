@@ -1,0 +1,267 @@
+```html
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+
+  <title>تحويل PDF إلى Word مجانًا | NexToolia</title>
+  <meta name="description" content="حوّل ملفات PDF إلى Word مجانًا وبسرعة باستخدام NexToolia. تتم معالجة الملف عبر أداة التحويل مباشرة.">
+
+  <link rel="stylesheet" href="../assets/css/app.css">
+
+  <style>
+    .converter {
+      max-width: 760px;
+      margin: 60px auto;
+      padding: 32px;
+    }
+
+    .converter-card {
+      background: var(--card, #111827);
+      border: 1px solid rgba(255,255,255,.1);
+      border-radius: 22px;
+      padding: 32px;
+      text-align: center;
+    }
+
+    .drop-zone {
+      border: 2px dashed rgba(255,255,255,.25);
+      border-radius: 18px;
+      padding: 45px 20px;
+      cursor: pointer;
+      margin: 25px 0;
+      transition: .2s;
+    }
+
+    .drop-zone:hover,
+    .drop-zone.dragover {
+      border-color: #60a5fa;
+      background: rgba(96,165,250,.06);
+    }
+
+    .file-name {
+      margin: 15px 0;
+      font-weight: 600;
+      word-break: break-word;
+    }
+
+    .progress {
+      display: none;
+      margin: 20px 0;
+    }
+
+    .progress-bar {
+      height: 8px;
+      border-radius: 20px;
+      background: rgba(255,255,255,.1);
+      overflow: hidden;
+    }
+
+    .progress-fill {
+      width: 0;
+      height: 100%;
+      background: #60a5fa;
+      transition: width .3s;
+    }
+
+    .status {
+      margin-top: 15px;
+      min-height: 24px;
+    }
+
+    .download-btn {
+      display: none;
+      margin-top: 20px;
+    }
+
+    #pdfInput {
+      display: none;
+    }
+  </style>
+</head>
+
+<body>
+
+  <header class="site-header">
+    <div class="container">
+      <a class="brand" href="../index.html">NexToolia</a>
+
+      <nav>
+        <a href="../index.html">الأدوات</a>
+        <a href="../about.html">عن الموقع</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container converter">
+
+    <div class="section-head">
+      <div>
+        <span class="eyebrow">PDF TOOLS</span>
+        <h1>تحويل PDF إلى Word</h1>
+      </div>
+    </div>
+
+    <div class="converter-card">
+
+      <p>
+        حوّل ملف PDF إلى مستند Word قابل للتحرير بسهولة.
+      </p>
+
+      <input
+        id="pdfInput"
+        type="file"
+        accept="application/pdf,.pdf"
+      >
+
+      <label class="drop-zone" id="dropZone" for="pdfInput">
+        <strong>📄 اختر ملف PDF</strong>
+        <br>
+        <span>أو اسحب الملف هنا</span>
+      </label>
+
+      <div class="file-name" id="fileName"></div>
+
+      <button
+        class="btn primary"
+        id="convertBtn"
+        type="button"
+        disabled
+      >
+        تحويل إلى Word
+      </button>
+
+      <div class="progress" id="progress">
+        <div class="progress-bar">
+          <div class="progress-fill" id="progressFill"></div>
+        </div>
+      </div>
+
+      <div class="status" id="status"></div>
+
+      <a
+        class="btn primary download-btn"
+        id="downloadBtn"
+        download
+      >
+        تحميل ملف Word
+      </a>
+
+    </div>
+
+  </main>
+
+  <script>
+    const API_URL = "http://localhost:3000/api/pdf-to-word";
+
+    const input = document.getElementById("pdfInput");
+    const dropZone = document.getElementById("dropZone");
+    const fileName = document.getElementById("fileName");
+    const convertBtn = document.getElementById("convertBtn");
+    const status = document.getElementById("status");
+    const progress = document.getElementById("progress");
+    const progressFill = document.getElementById("progressFill");
+    const downloadBtn = document.getElementById("downloadBtn");
+
+    let selectedFile = null;
+
+    function selectFile(file) {
+      if (!file) return;
+
+      if (file.type !== "application/pdf" &&
+          !file.name.toLowerCase().endsWith(".pdf")) {
+        status.textContent = "الرجاء اختيار ملف PDF فقط.";
+        return;
+      }
+
+      selectedFile = file;
+
+      fileName.textContent = file.name;
+      status.textContent = "الملف جاهز للتحويل.";
+      convertBtn.disabled = false;
+
+      downloadBtn.style.display = "none";
+    }
+
+    input.addEventListener("change", () => {
+      selectFile(input.files[0]);
+    });
+
+    ["dragenter", "dragover"].forEach(eventName => {
+      dropZone.addEventListener(eventName, event => {
+        event.preventDefault();
+        dropZone.classList.add("dragover");
+      });
+    });
+
+    ["dragleave", "drop"].forEach(eventName => {
+      dropZone.addEventListener(eventName, event => {
+        event.preventDefault();
+        dropZone.classList.remove("dragover");
+      });
+    });
+
+    dropZone.addEventListener("drop", event => {
+      selectFile(event.dataTransfer.files[0]);
+    });
+
+    convertBtn.addEventListener("click", async () => {
+      if (!selectedFile) return;
+
+      const formData = new FormData();
+      formData.append("pdf", selectedFile);
+
+      convertBtn.disabled = true;
+      progress.style.display = "block";
+      progressFill.style.width = "30%";
+      status.textContent = "جاري تحويل الملف...";
+
+      try {
+        const response = await fetch(API_URL, {
+          method: "POST",
+          body: formData
+        });
+
+        progressFill.style.width = "80%";
+
+        if (!response.ok) {
+          let message = "حدث خطأ أثناء التحويل.";
+
+          try {
+            const data = await response.json();
+            if (data.error) message = data.error;
+          } catch {}
+
+          throw new Error(message);
+        }
+
+        const blob = await response.blob();
+
+        const url = URL.createObjectURL(blob);
+
+        downloadBtn.href = url;
+        downloadBtn.download =
+          selectedFile.name.replace(/\.pdf$/i, "") + ".docx";
+
+        downloadBtn.style.display = "inline-block";
+
+        progressFill.style.width = "100%";
+        status.textContent = "تم التحويل بنجاح ✅";
+
+      } catch (error) {
+        console.error(error);
+        status.textContent =
+          error.message || "تعذر الاتصال بخادم التحويل.";
+
+        progressFill.style.width = "0";
+
+      } finally {
+        convertBtn.disabled = false;
+      }
+    });
+  </script>
+
+</body>
+</html>
+```

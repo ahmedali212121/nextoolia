@@ -1,3 +1,11 @@
 node_modules/
 .DS_Store
 *.log
+
+# PDF conversion runtime data
+server/uploads/
+server/outputs/
+
+# Local test files
+server/test.docx
+server/test.pdf.pdf
